@@ -1,0 +1,21 @@
+# secrets
+env.txt
+.env
+.env.*
+!.env.example
+# local only
+_old_codex_version/
+twiggy_genie_v1/
+*.zip
+WALKTHROUGH_PREP.md
+*.db
+# build output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+dist/
+*.tsbuildinfo
+.venv/
+.localvenv/
+.vercel/
