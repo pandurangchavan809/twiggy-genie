@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Check, ChevronDown, Clock, Mic, RotateCcw, ShieldCheck, Star, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Clock, Mic, RotateCcw, ShieldCheck, Star, X, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, label, rupees, type Option, type Order, type Preview } from "./api";
 import { Spice, Tracker, VegMark } from "./bits";
@@ -76,10 +76,10 @@ export function PreviewCard({ preview, second, active, onYes, onNo, rules }: {
 type Props = {
   messages: Message[]; orders: Record<string, Order>; busy: boolean; rules: ChatRules; token: string; profileRules: string; greeting: string;
   send: (text: string, extra?: { confirmation_id?: string; dish_id?: string; drop_rules?: boolean }) => Promise<unknown>;
-  reset: () => void; onVoice: () => void; onError: (e: Error) => void;
+  reset: () => void; onVoice: () => void; sound: boolean; onSound: () => void; onError: (e: Error) => void;
 };
 
-export function Chat({ messages, orders, busy, rules, token, profileRules, greeting, send, reset, onVoice, onError }: Props) {
+export function Chat({ messages, orders, busy, rules, token, profileRules, greeting, send, reset, onVoice, sound, onSound, onError }: Props) {
   const [text, setText] = useState("");
   const [ideas, setIdeas] = useState<string[]>([]);
   const [weather, setWeather] = useState("");
@@ -135,6 +135,7 @@ export function Chat({ messages, orders, busy, rules, token, profileRules, greet
         <form onSubmit={(e) => { e.preventDefault(); submit(text); }}>
           {messages.length > 0 && <button type="button" className="icon" onClick={reset} aria-label="New chat" title="New chat"><RotateCcw size={18} /></button>}
           <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Something spicy under ₹300…" aria-label="Message Genie" />
+          <button type="button" className="icon" onClick={onSound} aria-pressed={sound} aria-label="Read replies aloud" title={sound ? "Mute Genie" : "Read replies aloud"}>{sound ? <Volume2 size={19} /> : <VolumeX size={19} />}</button>
           <button type="button" className="icon" onClick={onVoice} aria-label="Talk to Genie" title="Talk to Genie"><Mic size={19} /></button>
           <button className="icon send" disabled={busy || !text.trim()} aria-label="Send"><ArrowUp size={19} /></button>
         </form>

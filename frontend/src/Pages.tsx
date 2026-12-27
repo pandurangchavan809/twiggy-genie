@@ -2,7 +2,7 @@
 import { Copy, Search, ShieldAlert, Star } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, label, rupees, subscribe, type Cart, type Diet, type Dish, type Me, type Meta, type Order, type Profile, type Restaurant, DIETS } from "./api";
-import { Form, Logo, ProfileFields, Spice, Stepper, Tracker, VegMark } from "./bits";
+import { Form, Logo, ProfileFields, Spice, Stepper, Tracker, VegMark, ThemeToggle } from "./bits";
 
 type Common = { token: string; onError: (e: Error) => void; notify: (text: string) => void };
 const CUISINES = ["South Indian", "North Indian", "Chinese", "Biryani", "Street Food", "Healthy", "Desserts", "Seafood"];
@@ -120,7 +120,7 @@ export function Group({ code, meta }: { code: string; meta: Meta | null }) {
   };
   const mine = (id: string) => data?.cart.items.find((i) => i.dish_id === id && i.added_by === data.me)?.quantity ?? 0;
   return (
-    <div className="group"><Logo />
+    <div className="group"><div className="top"><Logo /><ThemeToggle /></div>
       {info && <h1>{info.host_name} is ordering from {info.restaurant_name}</h1>}
       {error && <p className="error" role="alert">{error}</p>}
       {info && !info.is_open && <p className="notice">This order has been placed. Nothing more can be added.</p>}

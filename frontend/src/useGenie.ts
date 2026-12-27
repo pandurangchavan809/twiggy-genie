@@ -8,7 +8,7 @@ export type Message = {
   second?: { confirmation_id: string; total: number }; orderId?: string; stats?: { latency_ms: number; model: string; fallback: boolean };
 };
 export type ChatRules = { diet: string | null; allergens: string[] };
-type Extra = { confirmation_id?: string; dish_id?: string; drop_rules?: boolean };
+export type Extra = { confirmation_id?: string; dish_id?: string; drop_rules?: boolean };
 
 let nextId = 1;
 

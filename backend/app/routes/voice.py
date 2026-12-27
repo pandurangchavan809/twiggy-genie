@@ -100,9 +100,11 @@ async def speak(body: Speak, caller: User) -> StreamingResponse:
     hindi = body.language in ("hi", "hinglish")
     text = re.sub(r"₹\s*(\d+)", r"\1 rupaye" if body.language == "hinglish" else r"\1 रुपये" if hindi else r"\1 rupees", body.text)
     text = re.sub(r"(\d) × ", r"\1 ", text)
-    _http = _http or httpx.AsyncClient(timeout=15)
-    request = _http.build_request("POST", "https://api.deepgram.com/v2/speak",
-                                  params={"model": "flux-anjali-hi" if hindi else "flux-alexis-en", "encoding": "mp3"},
+    _http = _http or httpx.AsyncClient(timeout=15, limits=httpx.Limits(keepalive_expiry=120))  # a warm connection answers sooner
+    version, model = ("v2", "flux-anjali-hi") if hindi else ("v1", "aura-2-thalia-en")  # the quickest voice for each language
+    # Raw samples, not MP3: browsers hold back a streamed MP3 for seconds before they play it.
+    request = _http.build_request("POST", f"https://api.deepgram.com/{version}/speak",
+                                  params={"model": model, "encoding": "linear16", "sample_rate": 24000, "container": "none"},
                                   headers={"Authorization": f"Token {key}"}, json={"text": text})
     try:
         response = await _http.send(request, stream=True)
@@ -119,4 +121,4 @@ async def speak(body: Speak, caller: User) -> StreamingResponse:
         finally:
             await response.aclose()
 
-    return StreamingResponse(audio(), media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    return StreamingResponse(audio(), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})

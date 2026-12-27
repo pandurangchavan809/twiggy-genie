@@ -11,9 +11,9 @@ import type { useVoice } from "./useVoice";
 
 const HINT = { off: "Tap Genie to start", connecting: "Getting ready…", listening: "I'm listening", thinking: "Let me look…", speaking: "Talk any time to interrupt" };
 
-export function VoiceRoom({ voice, last, orders, busy, send, onClose }: {
+export function VoiceRoom({ voice, last, orders, busy, onClose }: {
   voice: ReturnType<typeof useVoice>; last?: Message; orders: Record<string, Order>; busy: boolean;
-  send: (text: string, extra?: { confirmation_id?: string; dish_id?: string }) => Promise<unknown>; onClose: () => void;
+  onClose: () => void;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -35,9 +35,9 @@ export function VoiceRoom({ voice, last, orders, busy, send, onClose }: {
           {caption || "Try “something spicy under 300”"}</motion.p>
       </AnimatePresence>
       <div className="voice-cards">
-        {reply?.options && <OptionCards options={reply.options} disabled={busy} onPick={(o) => void send(`Add ${o.name}`, { dish_id: o.id })} />}
+        {reply?.options && <OptionCards options={reply.options} disabled={busy} onPick={(o) => void voice.tell(`Add ${o.name}`, { dish_id: o.id })} />}
         {(reply?.preview || reply?.second) && <PreviewCard preview={reply.preview} second={reply.second} active={!busy}
-          onYes={(id) => void send("Yes, place it", { confirmation_id: id })} onNo={() => void send("No")} />}
+          onYes={(id) => void voice.tell("Yes, place it", { confirmation_id: id })} onNo={() => void voice.tell("No")} />}
         {reply?.orderId && orders[reply.orderId] && <Tracker order={orders[reply.orderId]} />}
       </div>
     </motion.div>

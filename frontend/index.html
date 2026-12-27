@@ -6,6 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b5d3f" />
     <meta name="description" content="Order food by asking. Genie finds dishes that fit your diet, allergies, budget and time, and never orders without your yes." />
+    <script>
+      // Runs before the first paint so a dark-mode visitor never sees a white flash.
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("twiggy-theme"); } catch (e) {}
+        document.documentElement.dataset.theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      })();
+    </script>
     <title>Twiggy Genie</title>
   </head>
   <body>

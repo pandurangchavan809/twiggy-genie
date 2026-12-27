@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ShieldCheck, Mic, Plug } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type Me, type Meta, type Profile } from "./api";
-import { Form, Logo, ProfileFields } from "./bits";
+import { Form, Logo, ProfileFields, ThemeToggle } from "./bits";
 import { Orb } from "./Orb";
 
 const SCENE = [
@@ -49,7 +49,7 @@ export function Landing({ meta, waking, onLogin }: { meta: Meta | null; waking: 
   return (
     <div className="landing">
       <section className="pitch">
-        <Logo />
+        <div className="top"><Logo /><ThemeToggle /></div>
         <h1>Say what you feel like. Genie orders it right.</h1>
         <p className="lead">Dinner that fits your diet, your allergies, your budget and your clock. Nothing is ordered until you say yes.</p>
         <Scene />

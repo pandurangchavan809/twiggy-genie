@@ -1,12 +1,27 @@
 /** Small shared pieces. */
 import { motion } from "motion/react";
-import { Minus, Plus } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { Minus, Moon, Plus, Sun } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
 import { DIETS, label, rupees, type Diet, type Dish, type Meta, type Order, type Profile } from "./api";
 
 export const Logo = () => (
   <span className="logo"><img src="/favicon.svg" alt="" width="30" height="30" />Twiggy <em>Genie</em></span>
 );
+
+/** Follows the device until the person picks a side; index.html applies the saved choice before first paint. */
+export function ThemeToggle() {
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? "light");
+  const apply = (next: string) => { document.documentElement.dataset.theme = next; setTheme(next); };
+  useEffect(() => {
+    const device = matchMedia("(prefers-color-scheme: dark)");
+    const follow = () => { if (!localStorage.getItem("twiggy-theme")) apply(device.matches ? "dark" : "light"); };
+    device.addEventListener("change", follow);
+    return () => device.removeEventListener("change", follow);
+  }, []);
+  const next = theme === "dark" ? "light" : "dark";
+  const pick = () => { localStorage.setItem("twiggy-theme", next); apply(next); };
+  return <button className="icon" onClick={pick} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>{theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}</button>;
+}
 
 /** The square-and-dot mark every Indian menu uses. */
 export function VegMark({ type }: { type: Dish["veg_type"] }) {

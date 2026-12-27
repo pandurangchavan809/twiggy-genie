@@ -1,9 +1,11 @@
 /** Hands-free conversation: listen -> think -> speak -> listen again. You can interrupt at any time. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API } from "./api";
+import { speak } from "./speech";
+import type { Extra } from "./useGenie";
 
 export type VoiceState = "off" | "connecting" | "listening" | "thinking" | "speaking";
-type Send = (text: string) => Promise<{ text: string; language: string }>;
+type Send = (text: string, extra?: Extra) => Promise<{ text: string; language: string }>;
 
 // Runs on the audio thread: microphone samples -> 16-bit PCM in 64 ms packets.
 const WORKLET = `registerProcessor("pcm", class extends AudioWorkletProcessor {
@@ -27,6 +29,7 @@ export function useVoice(token: string, send: Send) {
   const now = useRef<VoiceState>("off");
   const stopAll = useRef<() => void>(() => {});
   const stopSpeech = useRef<() => void>(() => {});
+  const converse = useRef<((text: string, extra?: Extra) => Promise<void>) | null>(null);
   const sendRef = useRef(send);
   sendRef.current = send;
 
@@ -49,6 +52,8 @@ export function useVoice(token: string, send: Send) {
     let ended = false;
     stopAll.current = () => { ended = true; cleanups.splice(0).forEach((f) => f()); };
 
+    const speaker = new AudioContext(); // full quality for Genie's voice; made inside the click so browsers allow sound
+    cleanups.push(() => void speaker.close());
     let media: MediaStream;
     try {
       media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -58,8 +63,7 @@ export function useVoice(token: string, send: Send) {
     }
     if (ended) return media.getTracks().forEach((t) => t.stop());
     const audio = new AudioContext({ sampleRate: 16000 }); // what speech recognition expects
-    const speaker = new AudioContext(); // full quality for Genie's voice
-    cleanups.push(() => { media.getTracks().forEach((t) => t.stop()); void audio.close(); void speaker.close(); });
+    cleanups.push(() => { media.getTracks().forEach((t) => t.stop()); void audio.close(); });
     const microphone = audio.createMediaStreamSource(media);
     const meter = audio.createAnalyser();
     meter.fftSize = 512;
@@ -84,83 +88,40 @@ export function useVoice(token: string, send: Send) {
     let spoken: Set<string> = new Set(); // what Genie is saying, to tell an interruption from an echo
     let finalText = "";
 
-    const speak = async (text: string, language: string) => {
+    const say = async (text: string, language: string) => {
       if (!text || ended) return;
-      setState("speaking");
-      spoken = new Set(wordsOf(text));
-      await new Promise<void>((resolve) => {
-        const abort = new AbortController();
-        const player = new Audio();
-        let url = "";
-        const finish = () => { abort.abort(); player.pause(); window.speechSynthesis?.cancel(); if (url) URL.revokeObjectURL(url); stopSpeech.current = () => {}; speechMeter = null; resolve(); };
-        stopSpeech.current = finish;
-        const browserVoice = () => {
-          if (abort.signal.aborted) return;
-          if (!window.speechSynthesis) return finish();
-          const line = new SpeechSynthesisUtterance(text);
-          line.lang = language === "en" ? "en-IN" : "hi-IN";
-          line.onend = line.onerror = finish;
-          window.speechSynthesis.speak(line);
-        };
-        const attachMeter = () => {
-          const node = speaker.createMediaElementSource(player);
-          speechMeter = speaker.createAnalyser();
-          speechMeter.fftSize = 512;
-          node.connect(speechMeter).connect(speaker.destination);
-        };
-        player.onended = finish;
-        void (async () => {
-          try {
-            const r = await fetch(`${API}/api/voice/speak`, {
-              method: "POST", signal: abort.signal, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ text: text.slice(0, 600), language }),
-            });
-            if (!r.ok) return browserVoice();
-            const canStream = "MediaSource" in window && MediaSource.isTypeSupported("audio/mpeg");
-            if (canStream) { // start talking on the first bytes instead of waiting for the whole file
-              const source = new MediaSource();
-              url = URL.createObjectURL(source);
-              player.src = url;
-              await new Promise((ok) => source.addEventListener("sourceopen", ok, { once: true }));
-              const buffer = source.addSourceBuffer("audio/mpeg");
-              const reader = r.body!.getReader();
-              let started = false;
-              for (;;) {
-                const { value, done } = await reader.read();
-                if (done) break;
-                buffer.appendBuffer(value);
-                await new Promise((ok) => buffer.addEventListener("updateend", ok, { once: true }));
-                if (!started) { started = true; attachMeter(); await player.play(); }
-              }
-              source.endOfStream();
-            } else {
-              url = URL.createObjectURL(await r.blob());
-              player.src = url;
-              attachMeter();
-              await player.play();
-            }
-          } catch { if (!abort.signal.aborted) browserVoice(); }
-        })();
-      });
+      spoken = new Set([...wordsOf(text), "rupees", "rupee", "rupaye", "one"]);
+      // The state stays "thinking" until sound really starts, so a cough cannot cancel a reply nobody heard.
+      const speech = speak({ audio: speaker, token, text, language, onStart: (m) => { speechMeter = m; setState("speaking"); } });
+      stopSpeech.current = speech.stop;
+      await speech.done;
+      speechMeter = null;
     };
+
+    let turn = 0;
+    converse.current = async (text, extra) => {
+      const mine = ++turn;
+      stopSpeech.current();
+      finalText = "";
+      setState("thinking");
+      const reply = await sendRef.current(text, extra);
+      if (ended || mine !== turn) return;
+      await say(reply.text, reply.language);
+      if (ended || mine !== turn) return;
+      if (!finalText) setHeard("");
+      setState("listening");
+    };
+    cleanups.push(() => { converse.current = null; });
 
     const submit = async () => {
       const text = finalText.trim();
-      finalText = "";
-      if (!text || now.current !== "listening") return;
-      setState("thinking");
-      const reply = await sendRef.current(text);
-      if (ended) return;
-      await speak(reply.text, reply.language);
-      if (ended) return;
-      if (!finalText) setHeard("");
-      setState("listening");
+      if (text && now.current === "listening") await converse.current?.(text);
     };
 
     const onTranscript = (text: string, isFinal: boolean) => {
       if (now.current === "thinking") return;
       if (now.current === "speaking") {
-        const fresh = wordsOf(text).filter((w) => !spoken.has(w));
+        const fresh = wordsOf(text).filter((w) => !spoken.has(w) && !/^\d+$/.test(w));
         const interrupts = fresh.length >= 2 || (isFinal && /^(stop|wait|yes|no|haan|nahi|ruko)\b/i.test(text));
         if (!interrupts) return;
         stopSpeech.current();
@@ -215,8 +176,10 @@ export function useVoice(token: string, send: Send) {
     connect();
   }, [setState, stop, token]);
 
+  /** A tap in the voice room is a turn like any other: Genie answers it out loud. */
+  const tell = useCallback((text: string, extra?: Extra) => converse.current ? converse.current(text, extra) : sendRef.current(text, extra), []);
   /** Tap the orb: cut Genie off and talk. */
   const interrupt = useCallback(() => { if (now.current === "speaking") stopSpeech.current(); }, []);
   useEffect(() => () => { stopSpeech.current(); stopAll.current(); }, []);
-  return { state, heard, error, level, start, stop, interrupt };
+  return { state, heard, error, level, start, stop, interrupt, tell };
 }
