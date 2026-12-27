@@ -19,3 +19,13 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
       - run: npm run build
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t api backend
+      - name: Start it the way Render does and wait for the health check
+        run: |
+          docker run -d --name api -e PORT=10000 -e DATABASE_URL=sqlite:////tmp/t.db -p 10000:10000 api
+          for i in $(seq 60); do curl -sf localhost:10000/health && exit 0; sleep 1; done
+          docker logs api; exit 1
