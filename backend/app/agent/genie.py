@@ -36,8 +36,9 @@ Decide: act or ask
 
 Using tools
 - "spicy" is min_spice 3; "mild" or "less spicy" is max_spice 2, or below the dish being replaced. Put dish names in query, never adjectives.
-- "for two" means quantity 2. "make it two" means update_cart_item with quantity 2 on the dish just discussed.
-- To swap: search inside the cart's restaurant, add the new dish, then update_cart_item the old one to 0.
+- "for two" means quantity 2. "make it two", "do kar do" and "दो कर दो" mean update_cart_item with quantity 2 on the dish in the cart.
+- Several dishes: one search with the names separated by commas ("dal makhani, jeera rice") finds a restaurant that has them all. Then add each dish.
+- To swap: search inside the cart's restaurant, then add_to_cart the new dish with replaces_dish_id and the old quantity. Never swap a veg dish for a non-veg one unless asked.
 - For "my usual" or "same as last time" use get_order_history.
 - If the user names a restaurant, search its name. If it is not found, say so and offer what was found instead.
 - "The first one" means the first dish last shown: add it.
@@ -58,7 +59,7 @@ LANGUAGE = {"en": "reply in English.", "hinglish": "reply in Hinglish (Hindi in 
             "hi": "reply in Hindi (Devanagari)."}
 _FALSE_CLAIM = re.compile(r"\b(?:i(?:'ve| have)? (?:just )?(?:added|placed|ordered|removed|updated)|(?:has|have) been (?:added|placed|ordered)|order is placed)\b", re.I)
 
-_OFFER = re.compile(r"alternative|showing you|on (?:the |your )?screen", re.I)
+_OFFER = re.compile(r"alternative|show(?:ing)? you|on (?:the |your )?screen", re.I)
 
 _locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
@@ -95,7 +96,8 @@ class Turn:
             return await self._say(replies.say("greet", self.lang, name=name))
 
         cart = await asyncio.to_thread(commerce.view_cart, self.caller)
-        if cart.items and intent.is_checkout(text):
+        last = next((m["content"] for m in reversed(state.messages) if m["role"] == "assistant"), "?")
+        if cart.items and (intent.is_checkout(text) or (intent.is_yes(text) and not last.rstrip().endswith("?"))):
             return await self._preview()
         choice = intent.picked_option(text)
         if choice is not None and choice < len(state.options):
@@ -107,6 +109,9 @@ class Turn:
         if intent.is_vague(text) and not was_asked:
             return await self._ask("vague")
 
+        if intent.is_swap(text) and len(cart.items) == 1:
+            old = cart.items[0]
+            self.box.swap = {"replaces_dish_id": old.dish_id, "quantity": intent.quantity_from_text(text) or old.quantity}
         try:
             answer = await self._model_loop(cart)
             if not answer.strip() and not self.box.cart_changed:
@@ -124,15 +129,15 @@ class Turn:
     # --- the model ---
     async def _model_loop(self, cart) -> str:
         messages = [{"role": "system", "content": self._system(cart)}, *self.state.messages]
-        tools = await model_tools()
-        corrected = False
+        tools = await model_tools(read_only=intent.is_question(self.text))
+        corrected = nudged = False
         for _ in range(MAX_STEPS):
             reply = Reply()
             async for piece in stream(messages, tools, self.usage):
                 if isinstance(piece, Reply):
                     reply = piece
-                elif not self.box.cart_changed:  # after a change, code writes the closing line
-                    await self.emit("delta", {"text": piece})
+                elif not self.box.cart_changed and not self._should_act():  # else code decides what is shown
+                    await self.emit("delta", {"text": piece.replace("*", "")})
             if not reply.tool_calls:
                 if _OFFER.search(reply.text) and self.box.last_search is None:
                     self.box.last_search = {"restaurants": []}  # it promised options without searching: _close finds some
@@ -142,7 +147,14 @@ class Turn:
                     messages += [{"role": "assistant", "content": reply.text},
                                  {"role": "system", "content": "That is not true: no tool changed anything. Call the tool now, or answer without claiming it."}]
                     continue
-                return reply.text
+                if self._should_act() and not nudged:
+                    nudged = True
+                    messages += [{"role": "assistant", "content": reply.text},
+                                 {"role": "system", "content": "The request was specific and the search found it. Do not offer a list: call add_to_cart now with the best match and the quantity asked for."}]
+                    continue
+                if self._should_act():
+                    await self.emit("delta", {"text": reply.text.replace("*", "")})
+                return reply.text.replace("*", "")
             if reply.text:
                 await self.emit("discard", {})
             messages.append({"role": "assistant", "content": reply.text or None, "tool_calls": [
@@ -152,8 +164,8 @@ class Turn:
             for call in reply.tool_calls:
                 try:
                     args = json.loads(call["arguments"] or "{}")
-                    if call["name"] in ("place_order", "preview_order"):
-                        raise ToolFailed({"code": "NOT_ALLOWED", "message": "Only the app can do this."})
+                    if call["name"] not in {t["function"]["name"] for t in tools}:  # it asked for a tool it was not given
+                        raise ToolFailed({"code": "NOT_ALLOWED", "message": "That tool is not available for this message."})
                     content = for_model(call["name"], await self.box.call(call["name"], args))
                 except ToolFailed as failure:
                     content, all_ok = json.dumps({"error": failure.error}, ensure_ascii=False), False
@@ -165,15 +177,23 @@ class Turn:
                 return ""
         return ""
 
+    def _should_act(self) -> bool:
+        """The user asked for something specific, the search found exactly that, and nothing was added yet."""
+        found = self.box.last_search
+        return bool(found and found["restaurants"] and not self.box.cart_changed and not self.box.replace_with
+                    and not self.box.failed_add and not intent.is_browsing(self.text)
+                    and not any("closest" in n or "Nothing on Twiggy" in n or "No single" in n for n in found["notes"]))
+
     def _system(self, cart) -> str:
         c = self.caller
         avoid = ", ".join(sorted(c.rules.allergens)).replace("_", " ") or "nothing"
-        profile = f"diet {c.rules.diet}; must avoid {avoid}; usual budget Rs {c.budget}; city {c.city}."
+        diet = {"nonveg": "eats everything, vegetarian dishes included", "eggetarian": "vegetarian plus egg"}.get(c.rules.diet, c.rules.diet)
+        profile = f"diet: {diet}; must avoid {avoid}; usual budget Rs {c.budget}; city {c.city}."
         lines = [f"Cart ({cart.restaurant_name}, id {cart.restaurant_id}, total Rs {cart.total}): " + "; ".join(
             f"{i.quantity}x {i.name} [{i.dish_id}, Rs {i.unit_price}, spice {i.spice_level}]" for i in cart.items)
             if cart.items else "Cart: empty."]
         if self.state.options:
-            lines.append("Dishes last shown, in order: " + "; ".join(
+            lines.append(f"Dishes last shown (the user wanted {self.state.quantity}), in order: " + "; ".join(
                 f"{n}. {o['name']} [{o['id']}, Rs {o['price']}, spice {o['spice_level']}] from {o['restaurant_name']}"
                 for n, o in enumerate(self.state.options, 1)))
         if self.box.may_replace_cart:
@@ -261,6 +281,8 @@ class Turn:
                 return await self._preview(prefix=replies.say("changed", self.lang) if error["code"] == "CART_CHANGED" else "")
             return await self._say(error["message"])
         await self.emit("order", result)
+        # The next request starts fresh: "under 300, spicy" was about this order. Stated allergies stay.
+        self.state.messages = []
         await self._say(replies.placed(commerce.OrderResult(**result), self.lang))
 
 

@@ -6,8 +6,10 @@ import httpx
 from sqlalchemy import update
 
 from app.catalog import catalog
+from app.commerce import add_to_cart
 from app.db import SessionLocal, utcnow
 from app.models import Confirmation
+from app.security import authenticate
 
 
 def dish(city="Bengaluru", is_open=True, **want):
@@ -62,6 +64,14 @@ def test_search_explains_what_it_hid_and_fixes_typos(user):
     assert all("Paneer" in d["name"] for x in r["restaurants"] for d in x["dishes"])
     r = user().get("/api/restaurants", params={"query": "pizza"}).json()
     assert r["restaurants"] == [] and "pizza" in r["notes"][0]
+
+
+def test_several_dishes_come_from_one_restaurant(user):
+    r = user(city="Mumbai").get("/api/restaurants", params={"query": "chicken biryani, paneer biryani"}).json()
+    for place in r["restaurants"]:
+        names = " ".join(d["name"] for d in place["dishes"])
+        assert "Chicken Biryani" in names and "Paneer Biryani" in names
+    assert r["restaurants"]
 
 
 def test_guardrails_hold_on_direct_cart_calls(user):
@@ -135,6 +145,15 @@ def test_one_restaurant_per_cart(user):
     c.post("/api/cart/items", json={"dish_id": first})
     assert c.post("/api/cart/items", json={"dish_id": second}).json()["code"] == "DIFFERENT_RESTAURANT"
     assert c.post("/api/cart/items", json={"dish_id": second, "replace_cart": True}).json()["item_count"] == 1
+
+
+def test_swap_is_one_step(user):
+    c = user()
+    old, new = catalog.restaurants["R001"].dishes[0], catalog.restaurants["R001"].dishes[1]
+    c.post("/api/cart/items", json={"dish_id": old.id, "quantity": 2})
+    caller = authenticate(c.token)
+    cart = add_to_cart(caller, new.id, 2, replaces_dish_id=old.id)
+    assert [(i.dish_id, i.quantity) for i in cart.items] == [(new.id, 2)]
 
 
 def test_lifecycle_and_cancel(user):

@@ -23,10 +23,10 @@ class ToolFailed(Exception):
         self.error = error
 
 
-async def model_tools() -> list[dict]:
+async def model_tools(read_only: bool = False) -> list[dict]:
     """The MCP tool list in the format chat models expect. One source of truth for schemas."""
     return [{"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.inputSchema}}
-            for t in await mcp.list_tools() if t.name not in CODE_ONLY]
+            for t in await mcp.list_tools() if t.name not in CODE_ONLY and (t.annotations.readOnlyHint or not read_only)]
 
 
 class Toolbox:
@@ -37,6 +37,8 @@ class Toolbox:
         self.replace_with: dict | None = None
         self.last_search: dict | None = None
         self.last_query = ""
+        self.failed_add = False
+        self.swap: dict | None = None  # set when the user asks to swap the only dish in the cart
 
     def _apply_limits(self, name: str, args: dict) -> dict:
         """The model can only make a search or an add stricter than what the user said, never looser."""
@@ -52,6 +54,8 @@ class Toolbox:
         elif name == "add_to_cart":
             if cap:
                 args["max_total"] = cap
+            if self.swap:
+                args = {**args, **self.swap}
             if not self.may_replace_cart:
                 args.pop("replace_cart", None)
         return args
@@ -78,6 +82,7 @@ class Toolbox:
         await self.emit("tool_end", {"id": call_id, "name": name, "ok": error is None, "ms": ms,
                                      "summary": error["message"] if error else summarise(name, result)})
         if error:
+            self.failed_add |= name == "add_to_cart"
             if error["code"] == "DIFFERENT_RESTAURANT":
                 self.replace_with = {"dish_id": args["dish_id"], "quantity": args.get("quantity", 1)}
             raise ToolFailed(error)

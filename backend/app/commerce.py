@@ -73,6 +73,12 @@ def search(caller: Caller, query: str = "", cuisine: str = "", city: str = "", v
            min_rating: float | None = None, max_eta_minutes: int | None = None, min_spice: int | None = None,
            max_spice: int | None = None, restaurant_id: str | None = None, include_closed: bool = False,
            limit: int = 5) -> SearchResult:
+    dishes_wanted = [part for part in query.split(",") if part.strip()]
+    if len(dishes_wanted) > 1:
+        shared = dict(cuisine=cuisine, city=city, veg=veg, diet=diet, exclude_allergens=exclude_allergens, max_price=max_price,
+                      min_rating=min_rating, max_eta_minutes=max_eta_minutes, min_spice=min_spice, max_spice=max_spice,
+                      restaurant_id=restaurant_id, include_closed=include_closed)
+        return _search_together([search(caller, query=part, **shared, limit=20) for part in dishes_wanted[:5]], limit)
     target_city = normalise_city(city) if city else caller.city
     if not target_city:
         raise TwiggyError("UNKNOWN_CITY", f"Twiggy delivers in {', '.join(AREAS)}.")
@@ -165,6 +171,20 @@ def search(caller: Caller, query: str = "", cuisine: str = "", city: str = "", v
                         excluded_for_safety=dict(excluded), notes=notes)
 
 
+def _search_together(results: list[SearchResult], limit: int) -> SearchResult:
+    """One order comes from one restaurant, so for several dishes find the places that have them all."""
+    menus = [{r.id: r for r in result.restaurants} for result in results]
+    notes = list(dict.fromkeys(n for result in results for n in result.notes))
+    together = [r.model_copy(update={"dishes": [d for m in menus for d in m[r.id].dishes[:2]]})
+                for r in results[0].restaurants if all(r.id in m for m in menus)]
+    if not together:
+        notes.append("No single restaurant has all of these. Tell the user, and ask which dish matters most.")
+        together = [r for result in results for r in result.restaurants[:2]]
+    excluded = sum((Counter(result.excluded_for_safety) for result in results), Counter())
+    return SearchResult(restaurants=together[:limit], total_matches=sum(len(r.dishes) for r in together),
+                        excluded_for_safety=dict(excluded), notes=notes)
+
+
 def _distinct(hits: list[tuple[float, DishInfo]]) -> list[tuple[float, DishInfo]]:
     """The dataset repeats dish names inside a restaurant; show the best of each."""
     seen: set[str] = set()
@@ -243,8 +263,9 @@ def _dish(dish_id: str) -> DishInfo:
 
 
 def add_to_cart(caller: Caller, dish_id: str, quantity: int = 1, replace_cart: bool = False,
-                max_total: int | None = None, owner: Caller | None = None) -> CartResult:
-    """owner is the host when a friend adds to a group order; otherwise people fill their own cart."""
+                max_total: int | None = None, replaces_dish_id: str | None = None, owner: Caller | None = None) -> CartResult:
+    """replaces_dish_id makes a swap one step, so it can never leave both dishes in the cart.
+    owner is the host when a friend adds to a group order; otherwise people fill their own cart."""
     owner = owner or caller
     d = _dish(dish_id)
     if not 1 <= quantity <= MAX_QUANTITY:
@@ -263,6 +284,11 @@ def add_to_cart(caller: Caller, dish_id: str, quantity: int = 1, replace_cart: b
                 db.delete(l)
             db.flush()
             lines = []
+        old_id = (replaces_dish_id or "").strip().upper()
+        if old_id and old_id != d.id:
+            for l in [l for l in lines if l.dish_id == old_id and l.added_by == caller.user_id]:
+                db.delete(l)
+                lines.remove(l)
         line = next((l for l in lines if l.dish_id == d.id and l.added_by == caller.user_id), None)
         new_quantity = quantity + (line.quantity if line else 0)
         if new_quantity > MAX_QUANTITY:

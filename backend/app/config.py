@@ -2,6 +2,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -12,7 +13,8 @@ class Settings(BaseSettings):
 
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'twiggy.db').as_posix()}"
     cors_origins: str = "http://localhost:5173"
-    public_api_url: str = "http://localhost:8000"
+    # Render sets RENDER_EXTERNAL_URL by itself.
+    public_api_url: str = Field("http://localhost:8000", validation_alias=AliasChoices("PUBLIC_API_URL", "RENDER_EXTERNAL_URL"))
 
     # LLM: any OpenAI-compatible endpoint. The second model is tried if the first fails.
     nebius_api_key: str = ""

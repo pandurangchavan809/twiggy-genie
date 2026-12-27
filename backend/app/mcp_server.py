@@ -59,7 +59,7 @@ OrderId = Annotated[str | None, Field(description="Order id. Leave out for the l
 @mcp.tool(annotations=READ)
 async def search_restaurants(
     ctx: Context,
-    query: Annotated[str, Field(description="Dish, ingredient or restaurant name, e.g. 'paneer biryani'. Leave out adjectives; use the filters", max_length=200)] = "",
+    query: Annotated[str, Field(description="Dish, ingredient or restaurant name, e.g. 'paneer biryani'. Separate several dishes with commas to find one restaurant that has them all. Leave out adjectives; use the filters", max_length=200)] = "",
     cuisine: Annotated[str, Field(description="South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts or Seafood")] = "",
     city: Annotated[str, Field(description="Defaults to the user's city")] = "",
     veg: Annotated[bool | None, Field(description="true for vegetarian dishes only")] = None,
@@ -92,10 +92,12 @@ async def add_to_cart(
     ctx: Context, dish_id: DishId,
     quantity: Annotated[int, Field(description="How many to add", ge=1, le=50)] = 1,
     replace_cart: Annotated[bool, Field(description="Empty a cart from another restaurant first. Only if the user agreed")] = False,
+    replaces_dish_id: Annotated[str | None, Field(description="To swap: the dish in the cart that this one replaces")] = None,
     max_total: Annotated[int | None, Field(description="Reject if the cart total would pass this many rupees", ge=0)] = None,
 ) -> CartResult:
     """Add a dish. Rejected if it conflicts with the user's allergens or diet, or the restaurant is closed."""
-    return await _run(ctx, commerce.add_to_cart, dish_id=dish_id, quantity=quantity, replace_cart=replace_cart, max_total=max_total)
+    return await _run(ctx, commerce.add_to_cart, dish_id=dish_id, quantity=quantity, replace_cart=replace_cart,
+                      replaces_dish_id=replaces_dish_id, max_total=max_total)
 
 
 @mcp.tool(annotations=WRITE)

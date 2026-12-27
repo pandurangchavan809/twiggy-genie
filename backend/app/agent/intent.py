@@ -16,6 +16,7 @@ _YES = set("yes yeah yep yup ya yess haan haa han ha ji ok okay sure confirm con
 _YES_PHRASES = ("go ahead", "do it", "order it", "order kar do", "order karo", "kar do", "mangwa do", "mangao", "कर दो", "मंगवा दो")
 _YES_EXTRAS = set("please it the order now that this sounds good great perfect thanks thank you go ahead do kar karo de dena "
                   "mangwa mangao my genie hai theek thik i'm im i am with है दो कर ऑर्डर करो मंगवा again".split())
+_VERBS = {"kar", "de", "mangwa", "कर", "दे", "मंगवा"}
 _NO = set("no nope nah nahi nahin mat cancel stop wait don't dont not नहीं मत रुको".split())
 _NO_EXTRAS = set("yet now please thanks thank you it that the order place do hold on ji abhi kar karo करो अभी".split())
 
@@ -25,6 +26,11 @@ def is_yes(text: str) -> bool:
     found = words(text)
     if not found or "?" in text or not all(w in _YES or w in _YES_EXTRAS for w in found):
         return False
+    # Hindi "do" is both "two" and the helper verb in "kar do" (please do). "do kar do" means "make it
+    # two", so a "do" counts towards a yes only right after a verb, or in the English "do it".
+    for i, w in enumerate(found):
+        if w in ("do", "दो") and not (i and found[i - 1] in _VERBS) and found[i + 1:i + 2] != ["it"]:
+            return False
     return any(w in _YES for w in found) or any(p in " ".join(found) for p in _YES_PHRASES)
 
 
@@ -42,8 +48,29 @@ acha accha achha ko do dena karo batao mangwa mangao order lunch dinner breakfas
 खाने को""".split())
 _EDIT = re.compile(r"\b(make (?:it|that|them)|double (?:it|that)|one more|another one|swap|remove (?:it|that)|add (?:one )?more|"
                    r"same (?:but|one|again)|change (?:it|that)|(?:do|teen|ek aur) kar do)\b|इसे|एक और", re.I)
-_CHECKOUT = re.compile(r"^\W*(?:please\s+)?(?:check\s?out|place (?:the |my |an )?order|order (?:it|this|now)|confirm (?:the |my )?order|"
+_CHECKOUT = re.compile(r"^\W*(?:(?:please|ok|okay|yes|now|alright|fine|haan|just)[\s,]+)*(?:check\s?out|place (?:the |my |an )?order|order (?:it|this|now)|confirm (?:the |my )?order|"
                        r"proceed to pay|order (?:place )?kar ?do)\W*$", re.I)
+
+
+_BROWSING = re.compile(r"\b(show|what|which|options?|list|browse|see|suggest|recommendations|compare|kya|dikhao|batao)\b|\?|दिखाओ|बताओ|क्या", re.I)
+
+
+def is_browsing(text: str) -> bool:
+    """Wants to look, not to order."""
+    return bool(_BROWSING.search(text))
+
+
+_QUESTION = re.compile(r"^\W*(?:how|what(?!\s+about)|which|who|when|where|why|is|are|does|do (?:you|they)|was|kitna|kitne|kitni|kya|kaunsa|kahan|कितना|क्या|कहाँ|कौन)\b", re.I)
+_ACTION = re.compile(r"\b(add|order (?!going|now\?)|get me|give me|make|change|swap|replace|remove|cancel|book|chahiye|mangwa|mangao|daal|hata|kar do)\b|चाहिए|कर दो|मंगवा|हटा", re.I)
+
+
+def is_swap(text: str) -> bool:
+    return bool(re.search(r"\b(swap|replace|instead of|change (?:it|that|the)|exchange|badal|badle)\b|बदल", text, re.I))
+
+
+def is_question(text: str) -> bool:
+    """Only asks something ("how spicy is that?"), so the turn must not change the cart."""
+    return bool(_QUESTION.search(text)) and not _ACTION.search(text)
 
 
 def is_greeting(text: str) -> bool:
@@ -74,7 +101,7 @@ def is_compound(text: str) -> bool:
 _ORDINALS = {"first": 0, "1st": 0, "pehla": 0, "pehli": 0, "पहला": 0, "second": 1, "2nd": 1, "doosra": 1, "dusra": 1, "दूसरा": 1,
              "third": 2, "3rd": 2, "teesra": 2, "तीसरा": 2, "fourth": 3, "4th": 3, "last": -1}
 _PICK_EXTRAS = set("the one i'll i'd like take want get me add go with is fine good please ok okay yes yeah let's have wala wali "
-                   "do de dena chahiye option sounds great वाला दो".split())
+                   "do de dena chahiye option keep same quantity number sounds great वाला दो".split())
 
 
 def picked_option(text: str) -> int | None:

@@ -56,6 +56,18 @@ def me_out(c: Caller) -> dict:
             "budget": c.budget}
 
 
+DEMO_EMAIL, DEMO_PASSWORD = "demo@example.com", "twiggy-demo-2026"  # public on purpose: listed in the README
+
+
+def seed_demo_user() -> None:
+    with SessionLocal() as db:
+        if not db.scalar(select(UserRow.id).where(UserRow.email == DEMO_EMAIL)):
+            profile = Profile(diet="veg", allergens=["peanut"], city="Bengaluru", area="Koramangala", address="Demo House", budget=500)
+            db.add(UserRow(id=str(uuid.uuid4()), email=DEMO_EMAIL, password_hash=hash_password(DEMO_PASSWORD), name="Demo",
+                           **profile_fields(profile)))
+            db.commit()
+
+
 @router.get("/meta")
 def meta() -> dict:
     """Choices for the sign-up form."""

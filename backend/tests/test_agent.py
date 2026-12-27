@@ -74,6 +74,21 @@ def test_preview_then_yes(user, model):
     assert len(c.orders) == 1
 
 
+def test_a_placed_order_ends_its_context_but_not_the_allergies(user, monkeypatch):
+    seen = []
+
+    async def fake(messages, tools, usage):
+        seen.append(messages)
+        first = len(seen) == 1
+        yield Reply(text="" if first else "ok", tool_calls=[{"id": "1", "name": "add_to_cart", "arguments": '{"dish_id": "D0001"}'}] if first else [])
+    monkeypatch.setattr(genie, "stream", fake)
+    c = Chat(user())
+    c.say("a spicy dosa under 400, no peanuts")
+    c.say("yes")
+    c.say("show me chaat")
+    assert "under 400" not in str(seen[-1]) and "must avoid peanut" in seen[-1][0]["content"]
+
+
 def test_yes_to_another_question_is_not_a_yes_to_the_order(user, model):
     c = Chat(user())
     model(ADD, "It is quite hot. Want a dessert too?", "Which dessert?")
@@ -168,6 +183,37 @@ def test_options_can_be_picked_without_the_model(user, model):
     second = next(d for e, d in c.events if e == "options")["dishes"][1]
     c.say("the second one")
     assert c.cart["items"][0]["dish_id"] == second["id"] and c.has("preview") and c.orders == []
+
+
+def test_specific_request_is_acted_on_not_listed(user, model):
+    c = Chat(user())
+    model([("search_restaurants", {"query": "masala dosa"})], "Which one would you like?", ADD)
+    c.say("masala dosa please")
+    assert c.has("preview") and "Which one" not in c.reply
+
+
+def test_plain_yes_after_an_answer_shows_the_cart_again(user, model):
+    c = Chat(user())
+    model(ADD, "It is quite hot.")
+    c.say("a masala dosa")
+    c.say("how spicy is it?")
+    assert c.say("yes").endswith("Shall I place the order?") and c.orders == []
+
+
+def test_a_question_cannot_change_the_cart(user, model):
+    c = Chat(user())
+    model(ADD, ADD, "It is quite hot.")
+    c.say("a masala dosa")
+    c.say("how spicy is that?")
+    assert c.cart["item_count"] == 1 and c.reply == "It is quite hot."
+
+
+def test_swap_works_even_if_the_model_forgets_the_old_dish(user, model):
+    c = Chat(user())
+    model([("add_to_cart", {"dish_id": "D0001", "quantity": 2})], [("add_to_cart", {"dish_id": "D0002"})], "Swapped.")
+    c.say("two masala dosas")
+    c.say("swap the dosa for something with chicken")
+    assert [(i["dish_id"], i["quantity"]) for i in c.cart["items"]] == [("D0002", 2)]
 
 
 def test_streamed_fragment_with_a_wrong_index_is_not_lost():

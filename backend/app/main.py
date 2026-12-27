@@ -29,6 +29,7 @@ async def lifespan(_: FastAPI):
     hub.bind(asyncio.get_running_loop())
     await asyncio.to_thread(create_and_seed)
     await asyncio.to_thread(catalog.load)
+    await asyncio.to_thread(auth.seed_demo_user)
     ticker = asyncio.create_task(simulator.run())
     async with mcp.session_manager.run():
         yield

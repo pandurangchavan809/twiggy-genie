@@ -1,7 +1,7 @@
 """Pure functions: guardrails and the yes / vague / limit parsers."""
 import pytest
 
-from app.agent.intent import (Limits, is_checkout, is_dangling_edit, is_no, is_vague, is_yes, language_of, limits_from_text, picked_option,
+from app.agent.intent import (Limits, is_checkout, is_dangling_edit, is_no, is_question, is_vague, is_yes, language_of, limits_from_text, picked_option,
                               quantity_from_text)
 from app.guardrails import Constraints, constraints_from_text, looks_injected, normalise_allergens
 
@@ -39,7 +39,8 @@ def test_yes(text):
     assert is_yes(text)
 
 
-@pytest.mark.parametrize("text", ["yes but make it two", "no", "don't place the order", "is it spicy?", "ok?", "sure, add a dessert", "ji nahi", "", "it"])
+@pytest.mark.parametrize("text", ["yes but make it two", "no", "don't place the order", "is it spicy?", "ok?", "sure, add a dessert", "ji nahi", "", "it",
+                                  "do kar do", "दो कर दो", "haan do kar do", "ji do", "okay do"])
 def test_not_a_yes(text):
     assert not is_yes(text)
 
@@ -53,7 +54,7 @@ def test_ask_or_act():
     assert not is_vague("something spicy") and not is_vague("get me a light jain lunch")
     assert is_dangling_edit("make it two", cart_empty=True, has_options=False)
     assert not is_dangling_edit("make it two", cart_empty=False, has_options=False)
-    assert is_checkout("place the order") and not is_checkout("order it with extra cheese")
+    assert is_checkout("place the order") and is_checkout("ok order it") and not is_checkout("order it with extra cheese")
 
 
 @pytest.mark.parametrize("text,limits", [
@@ -72,6 +73,11 @@ def test_quantity_and_language():
     assert quantity_from_text("order 10 paneer biryanis for the office") == 10
     assert quantity_from_text("dosa in 30 minutes") is None
     assert language_of("mujhe kuch teekha chahiye") == "hinglish" and language_of("कुछ तीखा") == "hi" and language_of("spicy food please") == "en"
+
+
+def test_questions():
+    assert is_question("how spicy is that?") and is_question("where is my order") and is_question("kitna time lagega")
+    assert not is_question("what about a dosa") and not is_question("can you add a lassi?") and not is_question("kya aap ek dosa add kar do")
 
 
 def test_picking_from_the_options():
