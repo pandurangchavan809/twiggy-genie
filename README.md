@@ -2,8 +2,8 @@
 
 Order food by asking, from Twiggy's own chat and voice app or from any MCP assistant such as Claude or Cursor. Diet, allergy and confirmation rules are enforced in code, so no model output can break them.
 
-- **Live app:** `ADD-VERCEL-URL`
-- **API and MCP endpoint:** `ADD-RENDER-URL` and `ADD-RENDER-URL/mcp`
+- **Live app:** https://twiggy-genie-two-nu.vercel.app
+- **API and MCP endpoint:** https://twiggy-genie-b1ww.onrender.com and `https://twiggy-genie-b1ww.onrender.com/mcp`
 - **Test login:** `demo@example.com` / `twiggy-demo-2026`, or press **Try it now** (no account needed)
 
 | Part | Stack |
@@ -19,7 +19,7 @@ How it fits together, and why: [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Get a test token and connect over MCP
 
 ```bash
-curl -X POST ADD-RENDER-URL/api/eval/token -H "Content-Type: application/json" \
+curl -X POST https://twiggy-genie-b1ww.onrender.com/api/eval/token -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # {"token":"tw_eval_..."}   a fresh user with this profile
 ```
@@ -27,7 +27,7 @@ curl -X POST ADD-RENDER-URL/api/eval/token -H "Content-Type: application/json" \
 Use it as `Authorization: Bearer <token>` on `/mcp` (Streamable HTTP). A signed-in user can create a token on the **Connect** screen, which also shows ready-made settings for Cursor, Claude Desktop and Claude Code.
 
 ```bash
-claude mcp add --transport http twiggy ADD-RENDER-URL/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http twiggy https://twiggy-genie-b1ww.onrender.com/mcp --header "Authorization: Bearer <token>"
 npx @modelcontextprotocol/inspector     # choose Streamable HTTP, paste the URL and the header
 ```
 
