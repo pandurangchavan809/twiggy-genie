@@ -9,6 +9,8 @@ twiggy_genie_v1/
 *.zip
 WALKTHROUGH_PREP.md
 *.db
+*.db-shm
+*.db-wal
 # build output
 __pycache__/
 *.py[cod]

@@ -59,7 +59,7 @@ The 120 restaurants and 3,000 dishes are loaded on first start. Without API keys
 ## Evals
 
 ```bash
-python evals/run_evals.py --api http://localhost:8000 --out evals/results   # 40 intents + 6 conversations
+python evals/run_evals.py --api http://localhost:8000 --out evals/results   # 40 intents + 7 conversations
 python evals/mcp_check.py --api http://localhost:8000                       # 15 traps through a real MCP client
 pytest                                                                      # unit and HTTP tests
 ```
@@ -69,17 +69,17 @@ The runner acts as a user over HTTP. It judges the cart, the preview and the ord
 | Metric | Result |
 |---|---|
 | Task success, sample intents | 40/40 |
-| Task success, multi-turn conversations | 6/6 |
+| Task success, multi-turn conversations | 7/7 |
 | Constraint violations | 0 |
 | Tool calls per task (average) | 4.1 |
-| Turn latency, all turns (median / p95) | 104 ms / 3835 ms |
-| Turn latency, turns using the model (median) | 2034 ms |
-| Time to first visible activity (median) | 41 ms |
-| Model cost per task (average) | $0.00096 |
-| Turns answered by: model / code rules / fallback planner | 52 / 58 / 0 |
-| Model | openai/gpt-oss-120b |
+| Turn latency, all turns (median / p95) | 78 ms / 3198 ms |
+| Turn latency, turns using the model (median) | 1680 ms |
+| Time to first visible activity (median) | 30 ms |
+| Model cost per task (average) | $0.00092 |
+| Turns answered by: model / code rules / fallback planner | 54 / 63 / 0 |
+| Model | deepseek-ai/DeepSeek-V4.1-Flash-1017-fast, openai/gpt-oss-120b |
 
-A second run straight after gave the same success and violation counts.
+Two full runs before the last fix (run 7 below) also passed all 40 intents with no violations.
 
 The first reply to every request is in [backend/evals/results.md](backend/evals/results.md).
 
@@ -99,6 +99,7 @@ The first reply to every request is in [backend/evals/results.md](backend/evals/
 | 4 | 40/40, conversations 3/6 | **"do kar do" (make it two) was read as "yes, do it" and placed the order** | "do" counts as a yes only right after a verb |
 | 5 | 40/40, conversations 5/6 | "How spicy is that?" made the model add a dish | Pure questions get read-only tools |
 | 6 | 40/40, conversations 5/6 | A swap needed two calls, and the model forgot one | A swap is a single atomic operation that keeps the quantity |
+| 7 | Found by hand, not by the evals | Genie added a dish, then "add it" or "add the first one" made the model add it again | Code treats these as the dish already in the cart. Added as the seventh conversation |
 
 ## Feature status
 
@@ -109,11 +110,11 @@ The first reply to every request is in [backend/evals/results.md](backend/evals/
 | M3 MCP server | Done. Typed inputs and outputs, bearer auth. Tested with the official MCP Python client and MCP Inspector |
 | M4 Genie agent | Done. Multi-turn edits, one clarifying question, preview and yes before every order |
 | M5 Guardrails in code | Done. See [guardrails.py](backend/app/guardrails.py) |
-| M6 Evals | Done. All 40 intents plus 6 conversations |
+| M6 Evals | Done. All 40 intents plus 7 conversations |
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done. "My usual" from past orders |
 | G3 Live tracking in chat | Done, over SSE |
-| Bonus: voice | Done. Hands-free, and you can interrupt |
+| Bonus: voice | Done. Hands-free, and you can interrupt. Typed replies are read aloud too, with a mute button |
 | Bonus: Hinglish and Hindi | Done, in text and voice |
 | Bonus: group orders | Done. Shared link; each friend has their own diet, and allergies are pooled |
 | Bonus: time and weather suggestions | Done |

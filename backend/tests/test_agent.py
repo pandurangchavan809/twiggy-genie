@@ -185,6 +185,42 @@ def test_options_can_be_picked_without_the_model(user, model):
     assert c.cart["items"][0]["dish_id"] == second["id"] and c.has("preview") and c.orders == []
 
 
+@pytest.mark.parametrize("text", ["add it", "ok add it", "I'll take it", "add that one", "add this to my cart", "add the first one",
+                                  "add the second one", "ise add kar do", "इसे जोड़ दो"])
+def test_pointing_at_the_dish_in_the_cart_does_not_double_it(user, model, text):
+    c = Chat(user())
+    model(ADD)
+    c.say("a masala dosa")
+    model(ADD)  # what the real model did: add it again
+    assert "Shall I" in c.say(text) or c.has("preview")
+    assert c.cart["item_count"] == 1 and c.orders == []
+
+
+@pytest.mark.parametrize("text", ["add one more", "add it again", "add the first one again", "make it two", "isko do kar do", "ise do kar do", "add that too"])
+def test_asking_for_more_still_reaches_the_model(user, model, text):
+    c = Chat(user())
+    model(ADD)
+    c.say("a masala dosa")
+    model(ADD)
+    c.say(text)
+    assert c.cart["item_count"] == 2
+
+
+def test_the_list_is_remembered_after_the_first_pick(user, model):
+    c = Chat(user())
+    model([("search_restaurants", {"query": "dosa"})], "Here are some dosas.")
+    c.say("show me dosas")
+    shown = next(d["dishes"] for e, d in c.events if e == "options")
+    c.say("the first one")
+    c.say("the first one")
+    assert [(i["dish_id"], i["quantity"]) for i in c.cart["items"]] == [(shown[0]["id"], 1)]
+    c.say("add the second one too")  # another restaurant: Genie asks, then does exactly that
+    if shown[1]["restaurant_id"] != shown[0]["restaurant_id"]:
+        assert c.cart["items"][0]["dish_id"] == shown[0]["id"]
+        c.say("yes")
+    assert shown[1]["id"] in {i["dish_id"] for i in c.cart["items"]}
+
+
 def test_specific_request_is_acted_on_not_listed(user, model):
     c = Chat(user())
     model([("search_restaurants", {"query": "masala dosa"})], "Which one would you like?", ADD)

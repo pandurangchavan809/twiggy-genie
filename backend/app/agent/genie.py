@@ -100,8 +100,15 @@ class Turn:
         if cart.items and (intent.is_checkout(text) or (intent.is_yes(text) and not last.rstrip().endswith("?"))):
             return await self._preview()
         choice = intent.picked_option(text)
-        if choice is not None and choice < len(state.options):
-            dish_id = state.options[choice]["id"]
+        shown = state.options or state.picked_from
+        if choice is not None and choice < len(shown):
+            dish_id = shown[choice]["id"]
+        if cart.items and not state.options:
+            # No list is waiting for a choice, so "add it" and "the first one" mean what is already in the
+            # cart. Show it again: adding would silently double the order.
+            in_cart = dish_id in {i.dish_id for i in cart.items}
+            if intent.is_add_it(text) or (choice is not None and (in_cart or not dish_id)):
+                return await self._preview()
         if dish_id:  # a tapped card or "the second one": no model needed
             return await self._pick(dish_id, state.quantity)
         if intent.is_dangling_edit(text, not cart.items, bool(state.options)):
@@ -209,6 +216,7 @@ class Turn:
                 return await self._say(replies.say("replace", self.lang))
             return await self._say(failure.error["message"])
         self.state.quantity = 1
+        self.state.picked_from = self.state.options or self.state.picked_from
         await self._preview()
 
     # --- endings, all written by code ---
@@ -222,6 +230,8 @@ class Turn:
         await self._say(replies.say(key, self.lang))
 
     async def _close(self, answer: str) -> None:
+        if self.box.last_search is not None:
+            self.state.picked_from = []  # a newer search: "the second one" no longer means the old list
         if self.box.cart_changed:
             cart = await asyncio.to_thread(commerce.view_cart, self.caller)
             if not cart.items:
@@ -282,7 +292,7 @@ class Turn:
             return await self._say(error["message"])
         await self.emit("order", result)
         # The next request starts fresh: "under 300, spicy" was about this order. Stated allergies stay.
-        self.state.messages = []
+        self.state.messages, self.state.picked_from = [], []
         await self._say(replies.placed(commerce.OrderResult(**result), self.lang))
 
 

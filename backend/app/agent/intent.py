@@ -101,7 +101,7 @@ def is_compound(text: str) -> bool:
 _ORDINALS = {"first": 0, "1st": 0, "pehla": 0, "pehli": 0, "पहला": 0, "second": 1, "2nd": 1, "doosra": 1, "dusra": 1, "दूसरा": 1,
              "third": 2, "3rd": 2, "teesra": 2, "तीसरा": 2, "fourth": 3, "4th": 3, "last": -1}
 _PICK_EXTRAS = set("the one i'll i'd like take want get me add go with is fine good please ok okay yes yeah let's have wala wali "
-                   "do de dena chahiye option keep same quantity number sounds great वाला दो".split())
+                   "do de dena chahiye option keep same quantity number sounds great too also bhi वाला दो भी".split())
 
 
 def picked_option(text: str) -> int | None:
@@ -109,6 +109,18 @@ def picked_option(text: str) -> int | None:
     found = words(text)
     hits = [_ORDINALS[w] for w in found if w in _ORDINALS]
     return hits[0] if len(hits) == 1 and all(w in _ORDINALS or w in _PICK_EXTRAS for w in found) else None
+
+
+_POINTING = set("it that this ise isko isse yeh ye इसे इसको यह".split())
+_ADD_EXTRAS = set("add put take get want have i'll i'd i like me us the one to in into my our cart please ok okay yes yeah sure "
+                  "let's kar do de daal dalo lo le wala wali haan जोड़ डाल कर दो दे लो वाला हाँ हां".split())
+
+
+def is_add_it(text: str) -> bool:
+    """"add it", "I'll take that one", "ise add kar do": points at a dish without naming one or a number."""
+    found = words(text)
+    counted = any(w in ("do", "दो") and not (i and found[i - 1] in _VERBS | {"daal", "डाल", "जोड़"}) for i, w in enumerate(found))
+    return any(w in _POINTING for w in found) and not counted and all(w in _POINTING or w in _ADD_EXTRAS for w in found)
 
 
 # --- limits stated in the message -------------------------------------------------------------

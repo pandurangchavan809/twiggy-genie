@@ -20,6 +20,7 @@ class ChatState(BaseModel):
     diet: str = "nonveg"               # limits stated in this chat; can only tighten the profile
     allergens: list[str] = []
     options: list[dict] = []           # dishes last shown, so "the second one" works
+    picked_from: list[dict] = []       # that list once a dish was taken from it, for "the second one too"
     quantity: int = 1                  # how many the user asked for when those were shown
     pending: PendingOrder | None = None
     just_asked: bool = False           # the last turn was a clarifying question: do not ask twice in a row
